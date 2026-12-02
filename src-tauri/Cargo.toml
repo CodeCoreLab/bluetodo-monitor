@@ -1,0 +1,45 @@
+[package]
+name = "bluetodo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "BlueTodo Monitor: lightweight floating desktop todo widget"
+
+[lib]
+name = "bluetodo_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bluetodo"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+bluetodo-core = { path = "../crates/bluetodo-core" }
+tauri = { version = "2", features = ["tray-icon", "image-png", "image-ico"] }
+# `WebviewWindow::start_resize_dragging` takes a `tauri_runtime::ResizeDirection`,
+# but `tauri` does not re-export that type. Depending on it directly is the only
+# way to reach edge-drag resizing without hand-rolling the hit test v1 needed.
+tauri-runtime = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-opener = "2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+# Attach to the parent console for `--selftest` output, and read the local UTC
+# offset for the civil-date clock. Both are three-line calls; pulling in a
+# full date-time crate for them would roughly double the dependency tree.
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_System_SystemServices",
+    "Win32_System_Time",
+] }
+
+[dev-dependencies]
+tempfile = "3"

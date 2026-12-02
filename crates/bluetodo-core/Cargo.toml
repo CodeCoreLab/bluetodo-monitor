@@ -1,0 +1,14 @@
+[package]
+name = "bluetodo-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Pure-logic core for BlueTodo Monitor: state schema, migration, atomic storage, media handling"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

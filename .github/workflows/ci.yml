@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # Fast gate: formatting and linting fail before anything expensive runs.
+  lint:
+    name: fmt + clippy
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      # `tauri::generate_context!` reads `frontendDist` at compile time and panics
+      # when the path is missing, so the bundle has to exist before any cargo
+      # command — `cargo fmt --check` included, since it parses the same crate.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build web bundle
+        run: node scripts/build-web.mjs
+
+      - name: cargo fmt
+        run: cargo fmt --all --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  # Unit + integration tests for both crates. No window, no webview, no display.
+  test:
+    name: cargo test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build web bundle
+        run: node scripts/build-web.mjs
+
+      - name: cargo test
+        run: cargo test --workspace --all-targets
+
+  # Front-end: build the ESM bundle, then drive it with real Chromium against a
+  # mocked host. This is the only step that can catch a DOM wiring bug.
+  frontend:
+    name: front-end functional test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build web bundle
+        run: node scripts/build-web.mjs
+
+      - name: Install Playwright
+        run: |
+          npm install --no-save playwright
+          npx playwright install chromium
+
+      - name: Run functional test
+        run: node tests/functional.test.mjs
+
+  # The shipped artifact, plus the headless smoke test against the real binary.
+  # `--selftest` exercises the store, media pipeline, window geometry and schema
+  # gate in a throw-away directory, so a green run here proves the released exe
+  # actually works rather than merely compiling.
+  build:
+    name: release build + smoke
+    runs-on: windows-latest
+    needs: [lint, test]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build web bundle
+        run: node scripts/build-web.mjs
+
+      - name: cargo build --release
+        run: cargo build --release -p bluetodo
+
+      - name: Smoke test the release binary
+        shell: pwsh
+        run: |
+          $exe = "target/release/bluetodo.exe"
+          if (-not (Test-Path $exe)) { throw "release binary missing: $exe" }
+          & $exe --selftest
+          if ($LASTEXITCODE -ne 0) { throw "selftest failed with exit code $LASTEXITCODE" }
+
+      - name: Upload the release binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: bluetodo-windows-x64
+          path: target/release/bluetodo.exe
+          if-no-files-found: error
+          retention-days: 30

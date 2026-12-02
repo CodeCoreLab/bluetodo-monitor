@@ -1,0 +1,22 @@
+# Rust build output
+/target
+/src-tauri/target
+
+# Generated front-end bundle (`node scripts/build-web.mjs` owns this tree)
+/web/dist
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local runtime data must never be committed
+*.log
+
+# Tauri's generated ACL schemas are rebuilt on every `cargo build`
+/src-tauri/gen
