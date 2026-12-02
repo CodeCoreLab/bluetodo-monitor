@@ -16,7 +16,7 @@ jobs:
     name: fmt + clippy
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -30,7 +30,7 @@ jobs:
       # `tauri::generate_context!` reads `frontendDist` at compile time and panics
       # when the path is missing, so the bundle has to exist before any cargo
       # command — `cargo fmt --check` included, since it parses the same crate.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -48,7 +48,7 @@ jobs:
     name: cargo test
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -57,7 +57,7 @@ jobs:
         with:
           workspaces: ". -> target"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -73,9 +73,9 @@ jobs:
     name: front-end functional test
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -99,7 +99,7 @@ jobs:
     runs-on: windows-latest
     needs: [lint, test]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -108,7 +108,7 @@ jobs:
         with:
           workspaces: ". -> target"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -123,11 +123,18 @@ jobs:
         run: |
           $exe = "target/release/bluetodo.exe"
           if (-not (Test-Path $exe)) { throw "release binary missing: $exe" }
-          & $exe --selftest
-          if ($LASTEXITCODE -ne 0) { throw "selftest failed with exit code $LASTEXITCODE" }
+          # The release binary is a GUI-subsystem executable, so the call operator
+          # returns immediately and leaves $LASTEXITCODE unset — an empty value
+          # compares as non-zero and would fail the job even on success.
+          # Start-Process -Wait -PassThru is the only way to observe its exit code.
+          $proc = Start-Process -FilePath $exe -ArgumentList "--selftest" `
+            -NoNewWindow -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            throw "selftest failed with exit code $($proc.ExitCode)"
+          }
 
       - name: Upload the release binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bluetodo-windows-x64
           path: target/release/bluetodo.exe
